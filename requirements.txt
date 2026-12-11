@@ -1,5 +1,5 @@
 asgiref==3.8.1
-Django==5.2.19
+Django==5.2.20
 django-environ==0.11.2
 gunicorn==23.0.0
 packaging==24.2
@@ -7,4 +7,4 @@ pillow==13.0.0
 psycopg2-binary==2.9.10
 sqlparse==0.6.0
 typing_extensions==4.12.2
-whitenoise
+whitenoise==6.12.0

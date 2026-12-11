@@ -96,9 +96,8 @@ class BookingAdmin(admin.ModelAdmin):
         }),
         ('Room Details', {
             'fields': (
-               
+                'hostel',
                 'room_type',
-                
             ),
         }),
         ('Transaction Details', {
@@ -123,7 +122,8 @@ class BookingAdmin(admin.ModelAdmin):
     display_verified.admin_order_field = 'verified'  # Allows sorting by verified
 
     def truncated_transaction(self, obj):
-        return obj.transaction_message[:50] + '...' if len(obj.transaction_message) > 50 else obj.transaction_message
+        text = obj.transaction_message or ''
+        return text[:50] + '...' if len(text) > 50 else text
     truncated_transaction.short_description = 'Transaction Message' 
 
 

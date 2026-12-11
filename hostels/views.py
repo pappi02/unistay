@@ -1,30 +1,24 @@
+import logging
+import secrets
 
-import random
-import string
-from django.http import HttpResponse
-from django.shortcuts import render, redirect
-from django.core.paginator import Paginator
-from .forms import BookingForm
-from .models import Hostel, RoomType, StudentProfile, generate_verification_code
-from django.core.mail import send_mail
 from django.conf import settings
 from django.contrib import messages
-from django.core.validators import validate_email
-from django.core.exceptions import ValidationError
 from django.contrib.auth import authenticate, login
-from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render, get_object_or_404
-from .forms import CustomUserCreationForm
+from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.core.mail import EmailMultiAlternatives, send_mail
+from django.core.paginator import Paginator
+from django.core.validators import validate_email
 from django.http import Http404
-from django.core.mail import EmailMultiAlternatives
+from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
 from django.utils.html import strip_tags
-from .forms import StudentProfileForm
-from .models import StudentProfile
 
+from .forms import BookingForm, CustomUserCreationForm, StudentProfileForm
+from .models import Hostel, StudentProfile
 
-
-
+logger = logging.getLogger(__name__)
 
 
 def index(request):
@@ -64,9 +58,6 @@ def home_view(request):
     })
 
 
-
-
-
 @login_required
 def hostels_list(request):
     query = request.GET.get('search', '')  # Search query
@@ -99,9 +90,6 @@ def hostels_list(request):
     })
 
 
-
-
-
 @login_required
 def booking_success(request):
     # Render the booking success page
@@ -110,7 +98,6 @@ def booking_success(request):
 
 def about(request):
     return render(request, 'about.html')
-
 
 
 @login_required
@@ -146,81 +133,59 @@ def create_booking(request, hostel_id):
 
 def contact(request):
     if request.method == 'POST':
-        # Get form data
-        name = request.POST.get('name')
-        email = request.POST.get('email')
-        subject = request.POST.get('subject')
-        message = request.POST.get('message')
-
-       
-        email_subject = f"New Contact Form Submission: {subject}"
-        email_message = f"Name: {name}\nEmail: {email}\nSubject: {subject}\nMessage:\n{message}"
-
-        
-        send_mail(
-            email_subject,
-            email_message,
-            settings.EMAIL_HOST_USER,  # From email
-            ['hushpappi2002@gmail.com'],    # To email 
-            fail_silently=False,
-        )
+        name = request.POST.get('name', '').strip()
+        email = request.POST.get('email', '').strip()
+        subject = request.POST.get('subject', '').strip()
+        message = request.POST.get('message', '').strip()
 
         try:
-            validate_email(email)  
+            validate_email(email)
         except ValidationError:
-            return HttpResponse("Invalid email format", status=400)
-    
+            messages.error(request, "Please enter a valid email address.")
+            return render(request, 'contact.html', status=400)
+
+        try:
+            send_mail(
+                f"New Contact Form Submission: {subject}",
+                f"Name: {name}\nEmail: {email}\nSubject: {subject}\nMessage:\n{message}",
+                settings.DEFAULT_FROM_EMAIL,
+                [settings.CONTACT_EMAIL],
+            )
+        except Exception:
+            logger.exception("Contact form email failed")
+            messages.error(request, "Sorry, we couldn't send your message. Please try again later.")
+            return redirect('contact')
+
         messages.success(request, "Your message has been sent successfully!")
         return redirect('contact')
 
     return render(request, 'contact.html')
 
 
-
-
-
 def login_view(request):
     if request.method == "POST":
-        email = request.POST.get('email')
-        password = request.POST.get('password')
-        
-        # Ensure the user is authenticated by email instead of username
-        try:
-            user = User.objects.get(email=email)  # Use email to retrieve the user
-            if user is not None:
-                # Authenticate the user manually by matching email and password
-                user = authenticate(request, username=user.username, password=password)
-                
-                if user is not None:
-                    login(request, user)
-                    return redirect('home')  # Redirect to home page after successful login
-                else:
-                    messages.error(request, "Invalid email or password.")
-                    return redirect('login')  # Redirect back to login on failure
-            else:
-                messages.error(request, "No user found with that email address.")
-                return redirect('login')
-        except User.DoesNotExist:
-            messages.error(request, "No user found with that email address.")
-            return redirect('login')
+        email = request.POST.get('email', '').strip()
+        password = request.POST.get('password', '')
+        account = User.objects.filter(email__iexact=email).first()
+        user = authenticate(request, username=account.username, password=password) if account else None
+        if user is not None:
+            login(request, user)
+            return redirect('home')
+        messages.error(request, "Invalid email or password.")
+        return redirect('login')
 
     return render(request, 'login.html')
 
 
-
-
-
-
 def generate_verification_code():
     """Generate a random 6-digit verification code."""
-    return ''.join(random.choices(string.digits, k=6))
+    return f"{secrets.randbelow(1_000_000):06d}"
 
-\
 
 def send_verification_email(user_email, verification_code, request):
     """Send a styled verification email to the user."""
     
-    # HTML content for the email
+    logo_url = request.build_absolute_uri(static('image/logo.png'))
     html_content = f"""
     <!DOCTYPE html>
     <html>
@@ -291,7 +256,7 @@ def send_verification_email(user_email, verification_code, request):
         <div class="email-container">
             <!-- Header Section -->
             <div class="email-header">
-                <img src="http://0.0.0.0:8000/static/image/logo.png" alt="Site Logo">
+                <img src="{logo_url}" alt="UniStay logo">
                 <h1>Account Verification</h1>
             </div>
             <!-- Body Section -->
@@ -304,7 +269,7 @@ def send_verification_email(user_email, verification_code, request):
             <!-- Footer Section -->
             <div class="email-footer">
                 <p>If you did not request this, please ignore this email.</p>
-                <p>&copy; 2024 Unistay. All rights reserved.</p>
+                <p>&copy; UniStay. All rights reserved.</p>
             </div>
         </div>
     </body>
@@ -329,7 +294,6 @@ def send_verification_email(user_email, verification_code, request):
     email.send()
 
 
-
 def register(request):
     if request.method == "POST":
         form = CustomUserCreationForm(request.POST)
@@ -343,8 +307,11 @@ def register(request):
             profile.verification_code = verification_code
             profile.save()
 
-            # Send the verification email
-            send_verification_email(user.email, verification_code, request)
+            try:
+                send_verification_email(user.email, verification_code, request)
+            except Exception:
+                logger.exception("Verification email to user %s failed", user.pk)
+                messages.warning(request, "We couldn't send the verification email right now. Please contact us.")
 
             # Redirect to the verification page with the user_id in the URL
             return redirect(f'/verification/?user_id={user.pk}')  # Include user_id in the URL
@@ -355,68 +322,32 @@ def register(request):
     return render(request, 'register.html', {'form': form})
 
 
-
 def verification(request):
-    # Retrieve `user_id` or `code` from the query string
     user_id = request.GET.get('user_id')
-    code = request.GET.get('code')
+    if not user_id or not user_id.isdigit():
+        raise Http404("User ID is required")
 
-    # Ensure at least one identifier is provided
-    if not user_id and not code:
-        raise Http404("User ID or verification code is required")
-
-    try:
-        # Find the user by `user_id` or `code`
-        if user_id:
-            user = User.objects.get(pk=user_id)
-        elif code:
-            user = User.objects.get(studentprofile__verification_code=code)
-
-        student_profile = user.studentprofile
-    except User.DoesNotExist:
+    user = User.objects.filter(pk=user_id).select_related('studentprofile').first()
+    profile = getattr(user, 'studentprofile', None) if user else None
+    if profile is None:
         messages.error(request, "Invalid user.")
-        return redirect('register')  # Redirect to the registration page
-    except StudentProfile.DoesNotExist:
-        messages.error(request, "Profile not found.")
-        return redirect('register')  # Redirect if no student profile is found
+        return redirect('register')
+    if profile.is_verified:
+        messages.info(request, "Your account is already verified. Please log in.")
+        return redirect('login')
 
     if request.method == "POST":
-        entered_code = request.POST.get('verification_code')
-
-        if entered_code == student_profile.verification_code:
-            # Mark the user as verified
-            student_profile.is_verified = True
-            student_profile.save()
-
-            # Log the user in
+        entered_code = request.POST.get('verification_code', '').strip()
+        if profile.verification_code and secrets.compare_digest(entered_code, profile.verification_code):
+            profile.is_verified = True
+            profile.verification_code = None
+            profile.save()
             login(request, user)
             messages.success(request, "Your account has been successfully verified!")
-            return redirect('home')  # Redirect to home page or desired location
-        else:
-            messages.error(request, "Invalid verification code. Please try again.")
+            return redirect('home')
+        messages.error(request, "Invalid verification code. Please try again.")
 
-    # Pass `user_id` to the template for rendering
     return render(request, 'verify_email.html', {'user_id': user.id})
-
-@login_required
-def payment_method(request, hostel_id, room_type_id, price):
-    # Fetch the hostel instance by ID
-    hostel = get_object_or_404(Hostel, id=hostel_id)
-    
-    # Fetch the room type instance by ID
-    room_type = get_object_or_404(RoomType, id=room_type_id)
-    
-    # Retrieve all payment methods associated with the hostel
-    payment_methods = hostel.payment_methods.all()
-
-    # Pass all relevant data to the template
-    return render(request, 'payment_method.html', {
-        'hostel': hostel,
-        'room_type': room_type,
-        'price': price,
-        'payment_methods': payment_methods,
-    })
-
 
 
 def hostel_details(request, hostel_id):
@@ -425,11 +356,6 @@ def hostel_details(request, hostel_id):
     
     # Render the hostel details template
     return render(request, 'hostel_details.html', {'hostel': hostel})
-
-
-
-
-
 
 
 @login_required
