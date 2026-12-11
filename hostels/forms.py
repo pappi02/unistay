@@ -42,15 +42,18 @@ class CustomUserCreationForm(UserCreationForm):
         model = User
         fields = ['email', 'contact_number', 'password1', 'password2']
 
+    def clean_email(self):
+        email = self.cleaned_data['email'].strip().lower()
+        if User.objects.filter(email__iexact=email).exists() or User.objects.filter(username__iexact=email).exists():
+            raise forms.ValidationError("An account with this email already exists.")
+        return email
+
     def save(self, commit=True):
         user = super().save(commit=False)
         user.username = user.email  # Set the username to email
         if commit:
             user.save()
         return user
-
-    class VerificationCodeForm(forms.Form):
-         verification_code = forms.CharField(max_length=6, label="Verification Code")
 
 
 class StudentProfileForm(forms.ModelForm):

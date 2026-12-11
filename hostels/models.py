@@ -1,11 +1,11 @@
-import random
-import string
+import logging
+
 from django.conf import settings
-from django.db import models
 from django.core.mail import send_mail
+from django.db import models
 from django.utils.html import format_html
-from django.template.loader import render_to_string
-from django.urls import reverse
+
+logger = logging.getLogger(__name__)
 
 
 class Amenity(models.Model):
@@ -156,15 +156,18 @@ class Booking(models.Model):
                     booking_time=self.created_at.strftime('%I:%M %p'),
                 )
 
-                # Send Email
-                send_mail(
-                    subject="🎉 Booking Confirmation - Unistay",
-                    message="Your booking confirmation details.",  # Plain text fallback
-                    from_email=settings.DEFAULT_FROM_EMAIL,
-                    recipient_list=[self.email],
-                    html_message=email_content,  # HTML version of the email
-                    fail_silently=False,
-                )
+                try:
+                    send_mail(
+                        subject="🎉 Booking Confirmation - Unistay",
+                        message="Your booking confirmation details.",  # Plain text fallback
+                        from_email=settings.DEFAULT_FROM_EMAIL,
+                        recipient_list=[self.email],
+                        html_message=email_content,  # HTML version of the email
+                        fail_silently=False,
+                    )
+                except Exception:
+                    # A mail outage must not block the admin from confirming a booking.
+                    logger.exception("Booking confirmation email failed for booking %s", self.pk)
         # Save the changes
         super().save(*args, **kwargs)
 
@@ -196,30 +199,6 @@ class StudentProfile(models.Model):
     
     def __str__(self):
         return f"{self.user.username}'s Profile"
-
-
-def generate_verification_code():
-    """Generates a random 6-digit verification code."""
-    return str(random.randint(100000, 999999))
-
-
-
-
-
-def send_verification_email(self, request):
-        """Send the verification email with the verification code."""
-        verification_link = f"{request.scheme}://{request.get_host()}{reverse('verification')}?user_id={self.user.pk}&code={self.verification_code}"
-        subject = 'Account Verification'
-        
-        # Render the email content using the template
-        message = render_to_string('verification_email.html', {
-            'user': self.user,
-            'verification_link': verification_link,
-        })
-        
-        send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [self.user.email])
-
-
 
 
 # Payment Method model

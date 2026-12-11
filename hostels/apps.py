@@ -5,10 +5,5 @@ class HostelsConfig(AppConfig):
     default_auto_field = 'django.db.models.BigAutoField'
     name = 'hostels'
 
-
-class HostelsConfig(AppConfig):
-    default_auto_field = 'django.db.models.BigAutoField'
-    name = 'hostels'
-
     def ready(self):
-        import hostels.signals  # Ensure signals are imported and connected
+        from . import signals  # noqa: F401  (connects the StudentProfile signal)

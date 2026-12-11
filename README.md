@@ -18,13 +18,25 @@ git clone https://github.com/pappi02/unistay.git
 cd unistay
 python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+cp unistay/.env.example unistay/.env           # local settings (DEBUG on, SQLite)
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver
 ```
 Open http://127.0.0.1:8000, and http://127.0.0.1:8000/admin for the manager side.
 
-Set `SECRET_KEY`, `DEBUG`, `DATABASE_URL` and email settings in a `.env` file for production. `render-build.sh` and `Procfile` deploy it to Render.
+Run the tests with `python manage.py test hostels`.
+
+## Deploying to Render
+`render.yaml` is a Render Blueprint: in Render choose **New > Blueprint**, pick this repo, and it creates the web service and a Postgres database. `render-build.sh` installs dependencies, collects static files and runs migrations on every deploy.
+
+Environment variables (see `unistay/.env.example`):
+- `DJANGO_SECRET_KEY` (required when `DJANGO_DEBUG` is off), `DJANGO_DEBUG`
+- `DATABASE_URL` (Postgres in production; SQLite when unset)
+- `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS` for a custom domain (the Render hostname is added automatically)
+- `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` (Gmail app password), `DEFAULT_FROM_EMAIL`, `CONTACT_EMAIL`. Without a password, emails are printed to the log.
+
+Uploaded photos live on the service disk, which Render wipes on each deploy, so move them to object storage before real use.
 
 ## Project structure
 ```
